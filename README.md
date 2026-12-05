@@ -44,6 +44,11 @@ segurança é salva em `data/biblioteca.db.backup-antes-editora`.
 | `DATA_DIR` | `./data` | Banco SQLite e capas enviadas |
 | `COOKIE_SECURE` | desligado | Use `1` quando servir por HTTPS |
 | `ADMIN_SENHA` | aleatória | Senha do admin inicial |
+| `CLIENT_IP_HEADER` | vazio | Cabeçalho com o IP real do visitante atrás de proxy (no Railway: `x-real-ip`) |
+
+## Publicar na internet
+
+Veja o passo a passo em [`docs/PUBLICAR-RAILWAY.md`](docs/PUBLICAR-RAILWAY.md).
 
 ## Estrutura
 

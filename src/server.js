@@ -16,6 +16,17 @@ const COOKIE = 'bjur_sid';
 const MAX_JSON = 16 * 1024;
 const MAX_CAPA = 3 * 1024 * 1024;
 const POR_PAGINA = 24;
+// Atrás de um proxy confiável (ex.: Railway), indica o cabeçalho com o IP real do visitante.
+// Deixe vazio quando o servidor recebe conexões direto (ex.: no seu computador).
+const CABECALHO_IP = (process.env.CLIENT_IP_HEADER || '').trim().toLowerCase();
+
+function ipCliente(req) {
+  if (CABECALHO_IP) {
+    const v = req.headers[CABECALHO_IP];
+    if (typeof v === 'string' && v.trim()) return v.split(',')[0].trim();
+  }
+  return req.socket.remoteAddress;
+}
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -136,7 +147,11 @@ function verificarOrigem(req) {
   if (origem) {
     let host;
     try { host = new URL(origem).host; } catch { host = null; }
-    if (host !== req.headers.host) throw new HttpErro(403, 'Origem não autorizada.');
+    const permitidos = [req.headers.host];
+    if (CABECALHO_IP && typeof req.headers['x-forwarded-host'] === 'string') {
+      permitidos.push(req.headers['x-forwarded-host'].split(',')[0].trim());
+    }
+    if (!host || !permitidos.includes(host)) throw new HttpErro(403, 'Origem não autorizada.');
   }
 }
 
@@ -213,7 +228,7 @@ const rota = (metodo, padrao, fn) => rotas.push({ metodo, re: new RegExp(`^${pad
 rota('POST', '/api/login', async (ctx) => {
   const { email, senha } = await lerJson(ctx.req);
   const emailNorm = typeof email === 'string' ? email.trim().toLowerCase() : '';
-  const chave = `${ctx.req.socket.remoteAddress}|${emailNorm}`;
+  const chave = `${ipCliente(ctx.req)}|${emailNorm}`;
   limitarLogin(chave);
   const usuario = typeof senha === 'string' && emailNorm && senha.length <= 200
     ? db.prepare('SELECT * FROM usuarios WHERE email = ?').get(emailNorm)
