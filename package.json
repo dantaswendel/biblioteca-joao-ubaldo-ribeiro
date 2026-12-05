@@ -1,0 +1,11 @@
+{
+  "name": "biblioteca-joao-ubaldo-ribeiro",
+  "version": "1.0.0",
+  "description": "Sistema web da Biblioteca João Ubaldo Ribeiro (sem dependências externas)",
+  "private": true,
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/server.js",
+    "criar-usuario": "node --disable-warning=ExperimentalWarning scripts/criar-usuario.js"
+  }
+}

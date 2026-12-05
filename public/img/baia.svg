@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 700" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Pôr do sol na Baía de Todos os Santos com saveiro e o Forte de São Marcelo">
+  <defs>
+    <linearGradient id="ceu" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9CC5D8"/>
+      <stop offset="0.55" stop-color="#F1E3D0"/>
+      <stop offset="1" stop-color="#EBC9A4"/>
+    </linearGradient>
+    <linearGradient id="mar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5E9DB8"/>
+      <stop offset="1" stop-color="#2F6F8F"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="700" fill="url(#ceu)"/>
+  <circle cx="400" cy="330" r="62" fill="#F3C99C" opacity="0.9"/>
+  <circle cx="400" cy="330" r="92" fill="#F3C99C" opacity="0.25"/>
+  <path d="M0 400 q40 -20 90 -8 t110 -4 t120 6 t140 -10 t140 4 V430 H0 Z" fill="#8FB7C6" opacity="0.7"/>
+  <rect y="420" width="600" height="280" fill="url(#mar)"/>
+  <!-- Forte de São Marcelo -->
+  <g fill="#3D5F70">
+    <ellipse cx="150" cy="452" rx="62" ry="10"/>
+    <path d="M100 452 v-34 a50 22 0 0 1 100 0 v34 Z"/>
+    <rect x="138" y="394" width="24" height="26" rx="2"/>
+    <path d="M136 394 h28 l-14 -12 Z"/>
+  </g>
+  <g fill="#FFFFFF" opacity="0.55">
+    <rect x="112" y="426" width="6" height="9" rx="3"/>
+    <rect x="132" y="426" width="6" height="9" rx="3"/>
+    <rect x="162" y="426" width="6" height="9" rx="3"/>
+    <rect x="182" y="426" width="6" height="9" rx="3"/>
+  </g>
+  <!-- Saveiro -->
+  <g>
+    <path d="M360 560 L360 440 L300 548 Z" fill="#FFFFFF"/>
+    <path d="M368 548 L368 458 L418 548 Z" fill="#F5EFE6"/>
+    <rect x="358" y="436" width="3" height="126" fill="#6B4F3A"/>
+    <path d="M280 560 H440 L418 590 H302 Z" fill="#8A5A3B"/>
+  </g>
+  <!-- ondas -->
+  <g fill="none" stroke="#DCEBF2" stroke-width="3" stroke-linecap="round" opacity="0.75">
+    <path d="M40 520 q15 -8 30 0 t30 0 t30 0"/>
+    <path d="M430 500 q15 -8 30 0 t30 0 t30 0"/>
+    <path d="M240 620 q20 -9 40 0 t40 0 t40 0 t40 0"/>
+    <path d="M30 650 q20 -9 40 0 t40 0 t40 0"/>
+    <path d="M380 660 q20 -9 40 0 t40 0 t40 0"/>
+  </g>
+</svg>

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Saveiro na Baía de Todos os Santos">
+  <circle cx="32" cy="32" r="30" fill="#EAF3F7"/>
+  <circle cx="44" cy="20" r="6" fill="#E6B98F"/>
+  <path d="M31 10 L31 42 L14 42 Z" fill="#FFFFFF" stroke="#2F6F8F" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M34 18 L34 42 L48 42 Z" fill="#F5EFE6" stroke="#2F6F8F" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M11 44 H53 L47 52 H17 Z" fill="#2F6F8F"/>
+  <path d="M6 56 q6 -4 13 0 t13 0 t13 0 t13 0" fill="none" stroke="#7FB3C8" stroke-width="2.5" stroke-linecap="round"/>
+</svg>
