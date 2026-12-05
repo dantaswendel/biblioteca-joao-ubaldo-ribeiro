@@ -19,6 +19,22 @@ Criar outros usuários (perfil `admin` cadastra livros, `leitor` só consulta):
 npm run criar-usuario -- "Maria Silva" maria@exemplo.com 'senha-com-8+' leitor
 ```
 
+## Livros e acervo inicial
+
+Cada livro tem **Nome** e **Gênero** (obrigatórios), **Autor**, **Editora** e **ISBN**
+(opcionais; o ISBN é validado e não pode se repetir) e uma imagem de capa.
+
+O acervo da planilha da biblioteca (168 livros: Crônica, Conto, Cordel, Infantil e Romance)
+fica em `dados/acervo-inicial.json` e é carregado automaticamente na primeira vez que o
+servidor inicia. Para carregar de novo sem duplicar livros já cadastrados:
+
+```bash
+npm run importar-acervo
+```
+
+Bancos criados na versão anterior são atualizados sozinhos ao iniciar; uma cópia de
+segurança é salva em `data/biblioteca.db.backup-antes-editora`.
+
 ## Variáveis de ambiente
 
 | Variável | Padrão | Uso |
@@ -34,5 +50,6 @@ npm run criar-usuario -- "Maria Silva" maria@exemplo.com 'senha-com-8+' leitor
 - `src/server.js`: servidor HTTP, rotas da API, sessão, upload de capa
 - `src/db.js`: banco SQLite (`node:sqlite`) e tabelas
 - `src/seguranca.js`: hash de senha (scrypt), tokens, validação de ISBN
+- `src/importacao.js` e `dados/acervo-inicial.json`: acervo inicial da planilha
 - `public/`: interface (HTML, CSS, JS puro e ilustrações SVG)
 - `scripts/criar-usuario.js`: cria usuários pela linha de comando

@@ -44,6 +44,7 @@ async function api(caminho, { metodo = 'GET', json, corpo, tipo } = {}) {
   return dados;
 }
 
+const NAO_INFORMADO = () => h('span', { class: 'nao-informado' }, 'Não informado');
 const ehAdmin = () => estado.usuario && estado.usuario.perfil === 'admin';
 const irPara = (hash) => { location.hash = hash; };
 
@@ -157,7 +158,7 @@ async function paginaCatalogo(params) {
   } },
     h('div', {},
       h('label', { for: 'q' }, 'Buscar'),
-      h('input', { id: 'q', name: 'q', type: 'search', value: q, placeholder: 'Nome, autor, gênero ou ISBN', maxlength: 100 })),
+      h('input', { id: 'q', name: 'q', type: 'search', value: q, placeholder: 'Nome, autor, editora, gênero ou ISBN', maxlength: 100 })),
     h('div', {},
       h('label', { for: 'genero' }, 'Gênero'),
       h('select', { id: 'genero', name: 'genero' },
@@ -178,7 +179,8 @@ async function paginaCatalogo(params) {
       h('li', {}, h('a', { class: 'cartao', href: `#/livro/${l.id}` },
         capaOuPadrao(l),
         h('div', { class: 'cartao-titulo' }, l.nome),
-        h('div', { class: 'cartao-autor' }, l.autor),
+        h('div', { class: 'cartao-autor' }, l.autor || 'Autor não informado'),
+        l.editora && h('div', { class: 'cartao-editora' }, l.editora),
         h('span', { class: 'etiqueta' }, l.genero)))))
     : h('div', { class: 'vazio' },
       h('img', { src: '/img/logo.svg', alt: '' }),
@@ -211,13 +213,14 @@ async function paginaDetalhe(id) {
       capaOuPadrao(livro),
       h('div', {},
         h('h1', {}, livro.nome),
-        h('p', { class: 'autor' }, livro.autor),
+        h('p', { class: 'autor' }, livro.autor || 'Autor não informado'),
         h('span', { class: 'etiqueta' }, livro.genero),
         h('dl', { class: 'ficha' },
           h('dt', {}, 'Nome'), h('dd', {}, livro.nome),
-          h('dt', {}, 'Autor'), h('dd', {}, livro.autor),
+          h('dt', {}, 'Autor'), h('dd', {}, livro.autor || NAO_INFORMADO()),
+          h('dt', {}, 'Editora'), h('dd', {}, livro.editora || NAO_INFORMADO()),
           h('dt', {}, 'Gênero'), h('dd', {}, livro.genero),
-          h('dt', {}, 'ISBN'), h('dd', {}, livro.isbn)),
+          h('dt', {}, 'ISBN'), h('dd', {}, livro.isbn || NAO_INFORMADO())),
         ehAdmin() && h('div', { class: 'acoes' },
           h('a', { class: 'btn', href: `#/editar/${id}` }, 'Editar'),
           h('button', { class: 'btn btn-perigo', type: 'button', onclick: excluir }, 'Excluir'))))]));
@@ -225,8 +228,9 @@ async function paginaDetalhe(id) {
 
 async function paginaFormulario(id) {
   if (!ehAdmin()) { irPara('#/'); return; }
-  const livro = id ? await api(`/api/livros/${id}`) : { nome: '', autor: '', genero: '', isbn: '', capa: null };
-  const [generos, autores] = await Promise.all([api('/api/generos'), api('/api/autores')]);
+  const livro = id ? await api(`/api/livros/${id}`) : { nome: '', autor: '', editora: '', genero: '', isbn: '', capa: null };
+  for (const c of ['autor', 'editora', 'isbn']) livro[c] = livro[c] || '';
+  const [generos, autores, editoras] = await Promise.all([api('/api/generos'), api('/api/autores'), api('/api/editoras')]);
   let erros = {};
   let erroGeral = '';
   let arquivo = null;
@@ -257,7 +261,7 @@ async function paginaFormulario(id) {
       erroGeral = '';
       botao.disabled = true;
       try {
-        const dados = { nome: livro.nome, autor: livro.autor, genero: livro.genero, isbn: livro.isbn };
+        const dados = { nome: livro.nome, autor: livro.autor, editora: livro.editora, genero: livro.genero, isbn: livro.isbn };
         const salvo = id
           ? await api(`/api/livros/${id}`, { metodo: 'PUT', json: dados })
           : await api('/api/livros', { metodo: 'POST', json: dados });
@@ -282,11 +286,13 @@ async function paginaFormulario(id) {
       erroGeral && h('div', { class: 'alerta alerta-erro', role: 'alert' }, erroGeral),
       h('div', { class: 'form-grade' },
         h('div', { class: 'form-campos' },
-          campoTexto({ id: 'nome', rotulo: 'Nome do livro', valor: livro.nome, erro: erros.nome, maxlength: 200, obrigatorio: true }),
-          campoTexto({ id: 'autor', rotulo: 'Autor', valor: livro.autor, erro: erros.autor, maxlength: 200, lista: 'lista-autores', obrigatorio: true }),
+          campoTexto({ id: 'nome', rotulo: 'Nome do livro', valor: livro.nome, erro: erros.nome, maxlength: 300, obrigatorio: true }),
+          campoTexto({ id: 'autor', rotulo: 'Autor (opcional)', valor: livro.autor, erro: erros.autor, maxlength: 200, lista: 'lista-autores' }),
+          campoTexto({ id: 'editora', rotulo: 'Editora (opcional)', valor: livro.editora, erro: erros.editora, maxlength: 200, lista: 'lista-editoras' }),
           campoTexto({ id: 'genero', rotulo: 'Gênero', valor: livro.genero, erro: erros.genero, maxlength: 100, lista: 'lista-generos', obrigatorio: true }),
-          campoTexto({ id: 'isbn', rotulo: 'ISBN', valor: livro.isbn, erro: erros.isbn, maxlength: 20, dica: 'ISBN-10 ou ISBN-13, com ou sem hífens.', obrigatorio: true }),
+          campoTexto({ id: 'isbn', rotulo: 'ISBN (opcional)', valor: livro.isbn, erro: erros.isbn, maxlength: 20, dica: 'ISBN-10 ou ISBN-13, com ou sem hífens.' }),
           h('datalist', { id: 'lista-autores' }, autores.map((a) => h('option', { value: a }))),
+          h('datalist', { id: 'lista-editoras' }, editoras.map((e) => h('option', { value: e }))),
           h('datalist', { id: 'lista-generos' }, generos.map((g) => h('option', { value: g })))),
         h('div', {},
           h('label', { for: 'capa' }, 'Capa'),
@@ -308,7 +314,7 @@ async function paginaFormulario(id) {
     function guardarCampos() {
       const f = document.querySelector('form.form-caixa');
       if (!f) return;
-      for (const c of ['nome', 'autor', 'genero', 'isbn']) livro[c] = f.elements[c].value;
+      for (const c of ['nome', 'autor', 'editora', 'genero', 'isbn']) livro[c] = f.elements[c].value;
     }
     document.title = `${id ? 'Editar' : 'Novo'} livro · Biblioteca João Ubaldo Ribeiro`;
     montar(layout([
