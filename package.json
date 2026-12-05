@@ -6,6 +6,7 @@
   "engines": { "node": ">=22.13" },
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning src/server.js",
-    "criar-usuario": "node --disable-warning=ExperimentalWarning scripts/criar-usuario.js"
+    "criar-usuario": "node --disable-warning=ExperimentalWarning scripts/criar-usuario.js",
+    "importar-acervo": "node --disable-warning=ExperimentalWarning scripts/importar-acervo.js"
   }
 }

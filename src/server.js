@@ -5,6 +5,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { db, CAPAS_DIR } = require('./db');
 const seg = require('./seguranca');
+const { importarAcervo, acervoJaImportado } = require('./importacao');
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '127.0.0.1';
@@ -14,7 +15,7 @@ const SESSAO_MS = 8 * 60 * 60 * 1000;
 const COOKIE = 'bjur_sid';
 const MAX_JSON = 16 * 1024;
 const MAX_CAPA = 3 * 1024 * 1024;
-const POR_PAGINA = 12;
+const POR_PAGINA = 24;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -160,26 +161,29 @@ setInterval(() => {
 }, 10 * 60 * 1000).unref();
 
 // ---------- validação de livros ----------
+// Nome e gênero são obrigatórios; autor, editora e ISBN são opcionais.
 function validarLivro(corpo, idAtual = null) {
   const erros = {};
-  const texto = (campo, rotulo, max) => {
+  const texto = (campo, rotulo, max, obrigatorio) => {
     const v = typeof corpo[campo] === 'string' ? corpo[campo].trim().replace(/\s+/g, ' ') : '';
-    if (!v) erros[campo] = `${rotulo} é obrigatório.`;
+    if (!v && obrigatorio) erros[campo] = `${rotulo} é obrigatório.`;
     else if (v.length > max) erros[campo] = `${rotulo} deve ter no máximo ${max} caracteres.`;
-    return v;
+    return v || null;
   };
-  const nome = texto('nome', 'O nome', 200);
-  const autor = texto('autor', 'O autor', 200);
-  const genero = texto('genero', 'O gênero', 100);
-  const isbn = seg.normalizarIsbn(corpo.isbn);
-  if (!isbn) erros.isbn = 'O ISBN é obrigatório.';
-  else if (!seg.isbnValido(isbn)) erros.isbn = 'ISBN inválido (use 10 ou 13 dígitos válidos).';
-  else {
-    const outro = db.prepare('SELECT id FROM livros WHERE isbn = ? AND id IS NOT ?').get(isbn, idAtual);
-    if (outro) erros.isbn = 'Já existe um livro com este ISBN.';
+  const nome = texto('nome', 'O nome', 300, true);
+  const autor = texto('autor', 'O autor', 200, false);
+  const editora = texto('editora', 'A editora', 200, false);
+  const genero = texto('genero', 'O gênero', 100, true);
+  const isbn = seg.normalizarIsbn(corpo.isbn) || null;
+  if (isbn) {
+    if (!seg.isbnValido(isbn)) erros.isbn = 'ISBN inválido (use 10 ou 13 dígitos válidos) ou deixe em branco.';
+    else {
+      const outro = db.prepare('SELECT id FROM livros WHERE isbn = ? AND id IS NOT ?').get(isbn, idAtual);
+      if (outro) erros.isbn = 'Já existe um livro com este ISBN.';
+    }
   }
   if (Object.keys(erros).length) throw new HttpErro(422, 'Verifique os campos informados.', erros);
-  return { nome, autor, genero, isbn };
+  return { nome, autor, editora, genero, isbn };
 }
 
 function escaparLike(s) {
@@ -251,8 +255,8 @@ rota('GET', '/api/livros', async (ctx) => {
   if (q) {
     const like = `%${escaparLike(q)}%`;
     const isbnLike = `%${escaparLike(seg.normalizarIsbn(q))}%`;
-    onde.push(`(nome LIKE ? ESCAPE '\\' OR autor LIKE ? ESCAPE '\\' OR genero LIKE ? ESCAPE '\\' OR isbn LIKE ? ESCAPE '\\')`);
-    args.push(like, like, like, isbnLike);
+    onde.push(`(nome LIKE ? ESCAPE '\\' OR autor LIKE ? ESCAPE '\\' OR editora LIKE ? ESCAPE '\\' OR genero LIKE ? ESCAPE '\\' OR isbn LIKE ? ESCAPE '\\')`);
+    args.push(like, like, like, like, isbnLike);
   }
   if (genero) { onde.push('genero = ? COLLATE NOCASE'); args.push(genero); }
   if (autor) { onde.push('autor = ? COLLATE NOCASE'); args.push(autor); }
@@ -276,7 +280,12 @@ rota('GET', '/api/generos', async (ctx) => {
 
 rota('GET', '/api/autores', async (ctx) => {
   exigirLogin(ctx);
-  enviarJson(ctx.res, 200, db.prepare('SELECT DISTINCT autor AS v FROM livros ORDER BY autor COLLATE NOCASE').all().map((r) => r.v));
+  enviarJson(ctx.res, 200, db.prepare('SELECT DISTINCT autor AS v FROM livros WHERE autor IS NOT NULL ORDER BY autor COLLATE NOCASE').all().map((r) => r.v));
+});
+
+rota('GET', '/api/editoras', async (ctx) => {
+  exigirLogin(ctx);
+  enviarJson(ctx.res, 200, db.prepare('SELECT DISTINCT editora AS v FROM livros WHERE editora IS NOT NULL ORDER BY editora COLLATE NOCASE').all().map((r) => r.v));
 });
 
 function buscarLivro(id) {
@@ -293,8 +302,8 @@ rota('GET', '/api/livros/(\\d+)', async (ctx, id) => {
 rota('POST', '/api/livros', async (ctx) => {
   exigirAdmin(ctx);
   const d = validarLivro(await lerJson(ctx.req));
-  const r = db.prepare('INSERT INTO livros (nome, autor, genero, isbn) VALUES (?, ?, ?, ?)')
-    .run(d.nome, d.autor, d.genero, d.isbn);
+  const r = db.prepare('INSERT INTO livros (nome, autor, editora, genero, isbn) VALUES (?, ?, ?, ?, ?)')
+    .run(d.nome, d.autor, d.editora, d.genero, d.isbn);
   enviarJson(ctx.res, 201, paraApi(buscarLivro(r.lastInsertRowid)));
 });
 
@@ -302,8 +311,8 @@ rota('PUT', '/api/livros/(\\d+)', async (ctx, id) => {
   exigirAdmin(ctx);
   buscarLivro(id);
   const d = validarLivro(await lerJson(ctx.req), Number(id));
-  db.prepare(`UPDATE livros SET nome = ?, autor = ?, genero = ?, isbn = ?, atualizado_em = datetime('now') WHERE id = ?`)
-    .run(d.nome, d.autor, d.genero, d.isbn, Number(id));
+  db.prepare(`UPDATE livros SET nome = ?, autor = ?, editora = ?, genero = ?, isbn = ?, atualizado_em = datetime('now') WHERE id = ?`)
+    .run(d.nome, d.autor, d.editora, d.genero, d.isbn, Number(id));
   enviarJson(ctx.res, 200, paraApi(buscarLivro(id)));
 });
 
@@ -411,7 +420,15 @@ function garantirAdminInicial() {
   console.log(`    senha:  ${process.env.ADMIN_SENHA ? '(definida em ADMIN_SENHA)' : senha}\n`);
 }
 
+// Na primeira execução desta versão, carrega o acervo da planilha (sem duplicar livros).
+function garantirAcervoInicial() {
+  if (acervoJaImportado(db)) return;
+  const r = importarAcervo(db);
+  console.log(`Acervo inicial importado: ${r.inseridos} livros adicionados, ${r.ignorados} já existiam.`);
+}
+
 garantirAdminInicial();
+garantirAcervoInicial();
 servidor.listen(PORT, HOST, () => {
   console.log(`Biblioteca João Ubaldo Ribeiro em http://${HOST}:${PORT}`);
 });
