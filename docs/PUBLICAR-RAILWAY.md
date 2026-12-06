@@ -109,4 +109,4 @@ na mesma pasta.
 | Livros somem depois de atualizar | O volume precisa estar ligado ao serviço com o caminho `/data`, e `DATA_DIR` precisa ser `/data`. |
 | Login não funciona no domínio próprio | Confira `COOKIE_SECURE=1` e se o endereço abre com `https://`. |
 | Domínio parado em "verificando" | Os registros CNAME **e** TXT precisam existir, com nomes e valores idênticos aos do Railway. |
-| Esqueceu a senha do admin | Peça para adicionarmos a troca de senha pelo site; mudar `ADMIN_SENHA` não altera um usuário já criado. |
+| Esqueceu a senha do admin | Crie a variável `ADMIN_REDEFINIR_SENHA` com uma senha nova (8+ caracteres) e publique de novo. Entre com `admin@biblioteca.local` e essa senha e depois **apague a variável**. Mudar `ADMIN_SENHA` não altera um usuário já criado. |
