@@ -7,9 +7,13 @@ const { db, CAPAS_DIR } = require('./db');
 const seg = require('./seguranca');
 const { importarAcervo, acervoJaImportado } = require('./importacao');
 
-const PORT = Number(process.env.PORT) || 3000;
-const HOST = process.env.HOST || '127.0.0.1';
-const COOKIE_SEGURO = process.env.COOKIE_SECURE === '1';
+// Lê variáveis de ambiente sem espaços ou tabulações acidentais (comuns ao copiar e colar).
+const env = (nome) => (process.env[nome] ?? '').trim();
+
+const PORT = Number(env('PORT')) || 3000;
+const HOST = env('HOST') || '127.0.0.1';
+const COOKIE_SEGURO = env('COOKIE_SECURE') === '1';
+const EMAIL_ADMIN_INICIAL = 'admin@biblioteca.local';
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const SESSAO_MS = 8 * 60 * 60 * 1000;
 const COOKIE = 'bjur_sid';
@@ -18,7 +22,7 @@ const MAX_CAPA = 3 * 1024 * 1024;
 const POR_PAGINA = 24;
 // Atrás de um proxy confiável (ex.: Railway), indica o cabeçalho com o IP real do visitante.
 // Deixe vazio quando o servidor recebe conexões direto (ex.: no seu computador).
-const CABECALHO_IP = (process.env.CLIENT_IP_HEADER || '').trim().toLowerCase();
+const CABECALHO_IP = env('CLIENT_IP_HEADER').toLowerCase();
 
 function ipCliente(req) {
   if (CABECALHO_IP) {
@@ -257,6 +261,53 @@ rota('GET', '/api/me', async (ctx) => {
   enviarJson(ctx.res, 200, { id: u.id, nome: u.nome, email: u.email, perfil: u.perfil });
 });
 
+// ---------- usuários (somente administradores) ----------
+const PERFIS = ['admin', 'leitor'];
+
+rota('GET', '/api/usuarios', async (ctx) => {
+  exigirAdmin(ctx);
+  enviarJson(ctx.res, 200, db.prepare(
+    'SELECT id, nome, email, perfil, criado_em FROM usuarios ORDER BY nome COLLATE NOCASE'
+  ).all());
+});
+
+rota('POST', '/api/usuarios', async (ctx) => {
+  exigirAdmin(ctx);
+  const corpo = await lerJson(ctx.req);
+  const erros = {};
+  const nome = typeof corpo.nome === 'string' ? corpo.nome.trim().replace(/\s+/g, ' ') : '';
+  const email = typeof corpo.email === 'string' ? corpo.email.trim().toLowerCase() : '';
+  const senha = typeof corpo.senha === 'string' ? corpo.senha : '';
+  const perfil = corpo.perfil;
+
+  if (!nome) erros.nome = 'O nome é obrigatório.';
+  else if (nome.length > 100) erros.nome = 'O nome deve ter no máximo 100 caracteres.';
+  if (!email) erros.email = 'O e-mail é obrigatório.';
+  else if (email.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) erros.email = 'E-mail inválido.';
+  else if (db.prepare('SELECT 1 FROM usuarios WHERE email = ?').get(email)) erros.email = 'Já existe um usuário com este e-mail.';
+  if (senha.length < seg.SENHA_MIN) erros.senha = `A senha deve ter ao menos ${seg.SENHA_MIN} caracteres.`;
+  else if (senha.length > 200) erros.senha = 'A senha deve ter no máximo 200 caracteres.';
+  if (!PERFIS.includes(perfil)) erros.perfil = 'Escolha um perfil válido.';
+  if (Object.keys(erros).length) throw new HttpErro(422, 'Verifique os campos informados.', erros);
+
+  const r = db.prepare('INSERT INTO usuarios (nome, email, senha_hash, perfil) VALUES (?, ?, ?, ?)')
+    .run(nome, email, seg.hashSenha(senha), perfil);
+  enviarJson(ctx.res, 201, db.prepare('SELECT id, nome, email, perfil, criado_em FROM usuarios WHERE id = ?').get(r.lastInsertRowid));
+});
+
+rota('DELETE', '/api/usuarios/(\\d+)', async (ctx, id) => {
+  const atual = exigirAdmin(ctx);
+  const alvo = db.prepare('SELECT id, perfil FROM usuarios WHERE id = ?').get(Number(id));
+  if (!alvo) throw new HttpErro(404, 'Usuário não encontrado.');
+  if (alvo.id === atual.id) throw new HttpErro(409, 'Você não pode remover o próprio usuário.');
+  if (alvo.perfil === 'admin') {
+    const { n } = db.prepare("SELECT COUNT(*) AS n FROM usuarios WHERE perfil = 'admin'").get();
+    if (n <= 1) throw new HttpErro(409, 'O sistema precisa de pelo menos um administrador.');
+  }
+  db.prepare('DELETE FROM usuarios WHERE id = ?').run(alvo.id);
+  enviarJson(ctx.res, 200, { ok: true });
+});
+
 rota('GET', '/api/livros', async (ctx) => {
   exigirLogin(ctx);
   const p = ctx.url.searchParams;
@@ -427,12 +478,34 @@ const servidor = http.createServer(async (req, res) => {
 function garantirAdminInicial() {
   const { n } = db.prepare('SELECT COUNT(*) AS n FROM usuarios').get();
   if (n > 0) return;
-  const senha = process.env.ADMIN_SENHA || crypto.randomBytes(9).toString('base64url');
+  const senha = env('ADMIN_SENHA') || crypto.randomBytes(9).toString('base64url');
   db.prepare('INSERT INTO usuarios (nome, email, senha_hash, perfil) VALUES (?, ?, ?, ?)')
-    .run('Administrador', 'admin@biblioteca.local', seg.hashSenha(senha), 'admin');
+    .run('Administrador', EMAIL_ADMIN_INICIAL, seg.hashSenha(senha), 'admin');
   console.log('\n  Usuário inicial criado (troque a senha ou crie outro admin):');
-  console.log('    e-mail: admin@biblioteca.local');
-  console.log(`    senha:  ${process.env.ADMIN_SENHA ? '(definida em ADMIN_SENHA)' : senha}\n`);
+  console.log(`    e-mail: ${EMAIL_ADMIN_INICIAL}`);
+  console.log(`    senha:  ${env('ADMIN_SENHA') ? '(definida em ADMIN_SENHA)' : senha}\n`);
+}
+
+// Recuperação de acesso: com ADMIN_REDEFINIR_SENHA definida, a senha do admin inicial
+// passa a ser esse valor ao iniciar (o usuário é recriado como admin se não existir).
+// Depois de entrar, remova a variável.
+function redefinirSenhaAdmin() {
+  const senha = env('ADMIN_REDEFINIR_SENHA');
+  if (!senha) return;
+  if (senha.length < seg.SENHA_MIN || senha.length > 200) {
+    console.error(`ADMIN_REDEFINIR_SENHA ignorada: a senha deve ter de ${seg.SENHA_MIN} a 200 caracteres.`);
+    return;
+  }
+  const hash = seg.hashSenha(senha);
+  const existente = db.prepare('SELECT id FROM usuarios WHERE email = ?').get(EMAIL_ADMIN_INICIAL);
+  if (existente) {
+    db.prepare("UPDATE usuarios SET senha_hash = ?, perfil = 'admin' WHERE id = ?").run(hash, existente.id);
+    db.prepare('DELETE FROM sessoes WHERE usuario_id = ?').run(existente.id);
+  } else {
+    db.prepare("INSERT INTO usuarios (nome, email, senha_hash, perfil) VALUES (?, ?, ?, 'admin')")
+      .run('Administrador', EMAIL_ADMIN_INICIAL, hash);
+  }
+  console.log(`Senha de ${EMAIL_ADMIN_INICIAL} redefinida por ADMIN_REDEFINIR_SENHA. Remova a variável depois de entrar.`);
 }
 
 // Na primeira execução desta versão, carrega o acervo da planilha (sem duplicar livros).
@@ -443,6 +516,7 @@ function garantirAcervoInicial() {
 }
 
 garantirAdminInicial();
+redefinirSenhaAdmin();
 garantirAcervoInicial();
 servidor.listen(PORT, HOST, () => {
   console.log(`Biblioteca João Ubaldo Ribeiro em http://${HOST}:${PORT}`);

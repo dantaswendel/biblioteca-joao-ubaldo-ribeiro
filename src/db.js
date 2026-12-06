@@ -3,8 +3,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 
-const DATA_DIR = process.env.DATA_DIR
-  ? path.resolve(process.env.DATA_DIR)
+const DATA_DIR_ENV = (process.env.DATA_DIR ?? '').trim();
+const DATA_DIR = DATA_DIR_ENV
+  ? path.resolve(DATA_DIR_ENV)
   : path.join(__dirname, '..', 'data');
 const CAPAS_DIR = path.join(DATA_DIR, 'capas');
 const DB_PATH = path.join(DATA_DIR, 'biblioteca.db');

@@ -74,6 +74,7 @@ function layout(conteudo) {
         h('nav', { class: 'nav', 'aria-label': 'Principal' },
           h('span', { class: 'nav-usuario' }, estado.usuario.nome),
           h('a', { class: 'btn btn-suave', href: '#/' }, 'Catálogo'),
+          ehAdmin() && h('a', { class: 'btn btn-suave', href: '#/usuarios' }, 'Usuários'),
           ehAdmin() && h('a', { class: 'btn', href: '#/novo' }, 'Novo livro'),
           h('button', { class: 'btn btn-suave', type: 'button', onclick: sair }, 'Sair')))),
     h('main', { id: 'conteudo', tabindex: '-1' }, conteudo),
@@ -327,6 +328,96 @@ async function paginaFormulario(id) {
   document.getElementById('nome').focus();
 }
 
+async function paginaUsuarios() {
+  if (!ehAdmin()) { irPara('#/'); return; }
+  const usuarios = await api('/api/usuarios');
+  let erros = {};
+  let mensagem = null;
+  const valores = { nome: '', email: '', perfil: 'leitor' };
+
+  const formatarData = (s) => {
+    const d = new Date(`${String(s).replace(' ', 'T')}Z`);
+    return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('pt-BR');
+  };
+
+  function desenhar() {
+    const botao = h('button', { class: 'btn', type: 'submit' }, 'Criar usuário');
+    const form = h('form', { class: 'form-caixa', novalidate: true, onsubmit: async (e) => {
+      e.preventDefault();
+      valores.nome = form.elements.nome.value;
+      valores.email = form.elements.email.value;
+      valores.perfil = form.elements.perfil.value;
+      erros = {};
+      mensagem = null;
+      botao.disabled = true;
+      try {
+        const novo = await api('/api/usuarios', {
+          metodo: 'POST',
+          json: { nome: valores.nome, email: valores.email, senha: form.elements.senha.value, perfil: valores.perfil },
+        });
+        usuarios.push(novo);
+        usuarios.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+        mensagem = { tipo: 'ok', texto: `Usuário ${novo.email} criado. Informe a senha a ele por um canal seguro.` };
+        valores.nome = ''; valores.email = ''; valores.perfil = 'leitor';
+      } catch (err) {
+        erros = err.campos || {};
+        if (!Object.keys(erros).length) mensagem = { tipo: 'erro', texto: err.message };
+      }
+      desenhar();
+      const primeiro = document.querySelector('.campo-erro input, .campo-erro select');
+      if (primeiro) primeiro.focus();
+    } },
+      h('h2', {}, 'Novo usuário'),
+      campoTexto({ id: 'nome', rotulo: 'Nome', valor: valores.nome, erro: erros.nome, maxlength: 100, obrigatorio: true }),
+      campoTexto({ id: 'email', rotulo: 'E-mail (usado no login)', tipo: 'email', valor: valores.email, erro: erros.email, maxlength: 200, auto: 'off', obrigatorio: true }),
+      campoTexto({ id: 'senha', rotulo: 'Senha', tipo: 'password', erro: erros.senha, maxlength: 200, auto: 'new-password', dica: 'Pelo menos 8 caracteres.', obrigatorio: true }),
+      h('div', { class: `campo${erros.perfil ? ' campo-erro' : ''}` },
+        h('label', { for: 'perfil' }, 'Perfil'),
+        h('select', { id: 'perfil', name: 'perfil' },
+          h('option', { value: 'leitor', selected: valores.perfil === 'leitor' }, 'Leitor (só consulta o acervo)'),
+          h('option', { value: 'admin', selected: valores.perfil === 'admin' }, 'Administrador (cadastra livros e usuários)')),
+        erros.perfil && h('div', { class: 'msg-erro', role: 'alert' }, erros.perfil)),
+      h('div', { class: 'acoes' }, botao));
+
+    const remover = async (u) => {
+      if (!confirm(`Remover o usuário ${u.email}? Ele não poderá mais entrar no sistema.`)) return;
+      try {
+        await api(`/api/usuarios/${u.id}`, { metodo: 'DELETE' });
+        usuarios.splice(usuarios.indexOf(u), 1);
+        mensagem = { tipo: 'ok', texto: `Usuário ${u.email} removido.` };
+      } catch (err) {
+        mensagem = { tipo: 'erro', texto: err.message };
+      }
+      desenhar();
+    };
+
+    const tabela = h('div', { class: 'form-caixa tabela-caixa' },
+      h('h2', {}, `Usuários cadastrados (${usuarios.length})`),
+      h('table', { class: 'tabela' },
+        h('thead', {}, h('tr', {},
+          h('th', { scope: 'col' }, 'Nome'), h('th', { scope: 'col' }, 'E-mail'),
+          h('th', { scope: 'col' }, 'Perfil'), h('th', { scope: 'col' }, 'Criado em'),
+          h('th', { scope: 'col' }, h('span', { class: 'somente-leitor-de-tela' }, 'Ações')))),
+        h('tbody', {}, usuarios.map((u) => h('tr', {},
+          h('td', { 'data-rotulo': 'Nome' }, u.nome),
+          h('td', { 'data-rotulo': 'E-mail' }, u.email),
+          h('td', { 'data-rotulo': 'Perfil' }, h('span', { class: 'etiqueta' }, u.perfil === 'admin' ? 'Administrador' : 'Leitor')),
+          h('td', { 'data-rotulo': 'Criado em' }, formatarData(u.criado_em)),
+          h('td', {}, u.id === estado.usuario.id
+            ? h('span', { class: 'nao-informado' }, 'Você')
+            : h('button', { class: 'btn btn-perigo', type: 'button', onclick: () => remover(u) }, 'Remover')))))));
+
+    document.title = 'Usuários · Biblioteca João Ubaldo Ribeiro';
+    montar(layout([
+      h('a', { class: 'voltar', href: '#/' }, '← Voltar ao acervo'),
+      h('h1', {}, 'Usuários'),
+      mensagem && h('div', { class: `alerta alerta-${mensagem.tipo}`, role: mensagem.tipo === 'erro' ? 'alert' : 'status' }, mensagem.texto),
+      h('div', { class: 'usuarios-grade' }, form, tabela)]));
+  }
+
+  desenhar();
+}
+
 // ---------- roteador ----------
 async function rotear() {
   document.title = 'Biblioteca João Ubaldo Ribeiro';
@@ -346,6 +437,7 @@ async function rotear() {
     let m;
     if (caminho === '/') return await paginaCatalogo(params);
     if (caminho === '/novo') return await paginaFormulario(null);
+    if (caminho === '/usuarios') return await paginaUsuarios();
     if ((m = /^\/livro\/(\d+)$/.exec(caminho))) return await paginaDetalhe(m[1]);
     if ((m = /^\/editar\/(\d+)$/.exec(caminho))) return await paginaFormulario(m[1]);
     irPara('#/');

@@ -13,7 +13,9 @@ npm start
 Na primeira execução, o sistema cria o usuário `admin@biblioteca.local` e mostra a senha
 gerada no terminal. Para escolher a senha, defina `ADMIN_SENHA` antes de iniciar.
 
-Criar outros usuários (perfil `admin` cadastra livros, `leitor` só consulta):
+Administradores criam e removem usuários pelo próprio site, no menu **Usuários**
+(perfil `admin` cadastra livros e usuários, `leitor` só consulta).
+Também é possível criar pela linha de comando:
 
 ```bash
 npm run criar-usuario -- "Maria Silva" maria@exemplo.com 'senha-com-8+' leitor
@@ -44,6 +46,7 @@ segurança é salva em `data/biblioteca.db.backup-antes-editora`.
 | `DATA_DIR` | `./data` | Banco SQLite e capas enviadas |
 | `COOKIE_SECURE` | desligado | Use `1` quando servir por HTTPS |
 | `ADMIN_SENHA` | aleatória | Senha do admin inicial |
+| `ADMIN_REDEFINIR_SENHA` | vazio | Se definida, redefine a senha de `admin@biblioteca.local` ao iniciar. Remova depois de entrar |
 | `CLIENT_IP_HEADER` | vazio | Cabeçalho com o IP real do visitante atrás de proxy (no Railway: `x-real-ip`) |
 
 ## Publicar na internet
